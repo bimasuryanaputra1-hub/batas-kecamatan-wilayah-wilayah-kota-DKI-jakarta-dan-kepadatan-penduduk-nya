@@ -1,0 +1,204 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Peta Kepadatan Penduduk DKI Jakarta</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+}
+
+header {
+    background: #123b63;
+    color: white;
+    padding: 18px;
+    text-align: center;
+}
+
+header h2 {
+    margin: 0 0 8px;
+}
+
+#map {
+    height: 78vh;
+    width: 100%;
+}
+
+.info {
+    padding: 12px;
+    background: white;
+    line-height: 1.6;
+}
+
+.legend {
+    background: white;
+    padding: 12px;
+    line-height: 23px;
+    border-radius: 6px;
+    box-shadow: 0 1px 5px #777;
+}
+
+.legend i {
+    display: inline-block;
+    width: 17px;
+    height: 15px;
+    margin-right: 7px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>PETA KEPADATAN PENDUDUK</h2>
+<h3>PROVINSI DKI JAKARTA</h3>
+<p>Berdasarkan Wilayah Administrasi Kecamatan</p>
+</header>
+
+<div id="map"></div>
+
+<div class="info">
+<b>Keterangan:</b>
+Pilih salah satu kecamatan pada peta untuk melihat informasi wilayah,
+luas wilayah, dan kepadatan penduduk.
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// MEMBUAT PETA
+var map = L.map('map').setView([-6.20, 106.83], 10);
+
+// PETA DASAR
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+
+// SUMBER BATAS KECAMATAN DKI JAKARTA
+var geojsonURL =
+'https://gis-dpmptsp.jakarta.go.id/arcgis/rest/services/Hosted/Batas_Administrasi_Kecamatan_Jakarta/FeatureServer/0/query?where=1%3D1&outFields=*&returnGeometry=true&outSR=4326&f=geojson';
+
+// DATA KEPADATAN PENDUDUK
+// Isi angka berdasarkan data resmi per kecamatan.
+// Satuan: jiwa/km2
+// Data contoh Jakarta Pusat di bawah mengacu pada publikasi BPS 2023.
+
+var densityData = {
+    "Tanah Abang": 18654,
+    "Menteng": 13487,
+    "Senen": 29480,
+    "Johar Baru": 29955,
+    "Cempaka Putih": 41478,
+    "Kemayoran": 35303,
+    "Sawah Besar": 20506,
+    "Gambir": 12639
+};
+
+// WARNA BERDASARKAN KEPADATAN
+function getColor(d) {
+    if (d == null) return '#bdbdbd';
+    return d > 35000 ? '#800026' :
+           d > 25000 ? '#BD0026' :
+           d > 20000 ? '#E31A1C' :
+           d > 15000 ? '#FC4E2A' :
+           d > 10000 ? '#FD8D3C' :
+           d > 5000  ? '#FEB24C' :
+                       '#FFEDA0';
+}
+
+// STYLE BATAS KECAMATAN
+function style(feature) {
+    var nama = feature.properties.wadmkc;
+    var density = densityData[nama];
+
+    return {
+        fillColor: getColor(density),
+        weight: 1.5,
+        opacity: 1,
+        color: '#333',
+        fillOpacity: 0.75
+    };
+}
+
+// INFORMASI SAAT KECAMATAN DIKLIK
+function onEachFeature(feature, layer) {
+    var p = feature.properties;
+    var nama = p.wadmkc || 'Tidak diketahui';
+    var kota = p.wadmkk || 'DKI Jakarta';
+    var density = densityData[nama];
+
+    var isi = `
+        <b>Kecamatan: ${nama}</b><br>
+        Kota Administrasi: ${kota}<br>
+        Luas data batas: ${p.luaswh ?? 'Tidak tersedia'}<br>
+        Kepadatan penduduk:
+        ${density != null
+          ? density.toLocaleString('id-ID') + ' jiwa/km²'
+          : 'Data belum dimasukkan'}<br>
+    `;
+
+    layer.bindPopup(isi);
+
+    layer.bindTooltip(nama, {
+        sticky: true
+    });
+}
+
+// MEMANGGIL GEOJSON
+fetch(geojsonURL)
+.then(response => {
+    if (!response.ok) throw new Error('Gagal mengambil batas wilayah');
+    return response.json();
+})
+.then(data => {
+    L.geoJSON(data, {
+        style: style,
+        onEachFeature: onEachFeature
+    }).addTo(map);
+
+    console.log('Batas kecamatan berhasil dimuat');
+})
+.catch(error => {
+    console.error(error);
+    alert('Peta gagal dimuat. Periksa koneksi internet atau sumber GeoJSON.');
+});
+
+// LEGENDA PETA
+var legend = L.control({position: 'bottomright'});
+
+legend.onAdd = function () {
+    var div = L.DomUtil.create('div', 'legend');
+
+    var grades = [0, 5000, 10000, 15000, 20000, 25000, 35000];
+
+    div.innerHTML = '<b>Kepadatan (jiwa/km²)</b><br>';
+
+    for (var i = 0; i < grades.length; i++) {
+        div.innerHTML +=
+        '<i style="background:' + getColor(grades[i] + 1) + '"></i>' +
+        grades[i].toLocaleString('id-ID') +
+        (grades[i + 1]
+          ? ' – ' + grades[i + 1].toLocaleString('id-ID')
+          : '+') + '<br>';
+    }
+
+    div.innerHTML +=
+    '<i style="background:#bdbdbd"></i>Data belum tersedia';
+
+    return div;
+};
+
+legend.addTo(map);
+
+</script>
+</body>
+</html>
